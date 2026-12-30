@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>行政老師每日午餐訂購系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif; }
+    .cal-day { transition: all 0.12s ease; user-select: none; }
+    .cal-day:active { transform: scale(0.96); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <!-- 頂部導覽列 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold text-slate-900">🍱 行政老師午餐訂購系統</h1>
+        <p id="statusBadge" class="text-xs text-slate-500 mt-0.5">載入中...</p>
+      </div>
+      <nav class="flex gap-1.5 bg-slate-100 p-1 rounded-lg text-sm">
+        <button onclick="switchTab('order')" id="tab-order" class="tab-btn px-3 py-1.5 rounded-md font-medium bg-white shadow-sm text-blue-600">填寫訂餐</button>
+        <button onclick="switchTab('lookup')" id="tab-lookup" class="tab-btn px-3 py-1.5 rounded-md font-medium text-slate-600 hover:text-slate-900">查詢月曆</button>
+        <button onclick="switchTab('admin')" id="tab-admin" class="tab-btn px-3 py-1.5 rounded-md font-medium text-slate-600 hover:text-slate-900">管理後台</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-6">
+    <!-- Loading -->
+    <div id="loadingBox" class="text-center py-12 text-slate-500">正在從 Google 試算表同步資料...</div>
+
+    <!-- 頁面 1：填寫訂餐 -->
+    <section id="view-order" class="hidden space-y-5">
+      <div class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">1. 選擇您的姓名</label>
+            <select id="orderTeacherSelect" onchange="onSelectOrderTeacher()" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-blue-500 outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">2. 預設飲食偏好（點選日期時自動帶入）</label>
+            <div class="flex gap-2">
+              <button type="button" onclick="setDefaultDiet('葷')" id="dietBtnMeat" class="flex-1 py-2 rounded-lg border font-medium text-sm">🍗 葷食</button>
+              <button type="button" onclick="setDefaultDiet('素')" id="dietBtnVeg" class="flex-1 py-2 rounded-lg border font-medium text-sm">🥬 素食</button>
+            </div>
+          </div>
+        </div>
+        <div id="orderClosedNotice" class="hidden bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-3 rounded-lg">
+          目前已超過開放填寫時間，系統為唯讀模式。如需臨時修改訂餐日期，請聯繫管理員於後台協助調整。
+        </div>
+      </div>
+
+      <!-- 月曆操作區 -->
+      <div class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button onclick="changeMonth(-1, 'order')" class="px-2.5 py-1 border rounded-lg hover:bg-slate-50">◀</button>
+            <h2 id="orderMonthTitle" class="text-lg font-bold min-w-[120px] text-center">2027年 2月</h2>
+            <button onclick="changeMonth(1, 'order')" class="px-2.5 py-1 border rounded-lg hover:bg-slate-50">▶</button>
+          </div>
+          <div class="text-sm text-slate-600">
+            本月已訂：<span id="monthCount" class="font-bold text-blue-600">0</span> 天｜
+            全學期共：<span id="totalCount" class="font-bold text-emerald-600">0</span> 天
+          </div>
+        </div>
+
+        <!-- 快捷鍵 -->
+        <div id="shortcutBar" class="flex flex-wrap gap-2 pt-1">
+          <button onclick="applyShortcut('allMonth')" class="px-3 py-1.5 text-xs font-medium rounded-full bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200">整個月都吃</button>
+          <button onclick="applyShortcut('noneMonth')" class="px-3 py-1.5 text-xs font-medium rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300">整個月都不吃</button>
+          <button onclick="applyShortcut('weekday', 1)" class="px-3 py-1.5 text-xs font-medium rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200">禮拜一都吃</button>
+          <button onclick="applyShortcut('weekday', 2)" class="px-3 py-1.5 text-xs font-medium rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200">禮拜二都吃</button>
+          <button onclick="applyShortcut('weekday', 3)" class="px-3 py-1.5 text-xs font-medium rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200">禮拜三都吃</button>
+          <button onclick="applyShortcut('weekday', 4)" class="px-3 py-1.5 text-xs font-medium rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200">禮拜四都吃</button>
+          <button onclick="applyShortcut('weekday', 5)" class="px-3 py-1.5 text-xs font-medium rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200">禮拜五都吃</button>
+        </div>
+
+        <p class="text-xs text-slate-500">點擊日期可循環切換：不訂 → 葷食 → 素食（灰底為週末、寒暑假或設定之放假日）</p>
+
+        <!-- 月曆網格 -->
+        <div id="orderCalendar" class="grid grid-cols-7 gap-1.5 text-center"></div>
+
+        <div class="flex justify-end pt-2">
+          <button id="saveOrderBtn" onclick="saveCurrentOrder()" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-sm disabled:opacity-50">
+            💾 儲存我的訂餐紀錄
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 頁面 2：老師唯讀查詢月曆 -->
+    <section id="view-lookup" class="hidden space-y-5">
+      <div class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="w-full sm:w-72">
+            <label class="block text-sm font-medium text-slate-700 mb-1">選擇老師查詢訂餐紀錄</label>
+            <select id="lookupTeacherSelect" onchange="renderLookupCalendar()" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"></select>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="changeMonth(-1, 'lookup')" class="px-2.5 py-1 border rounded-lg hover:bg-slate-50">◀</button>
+            <h2 id="lookupMonthTitle" class="text-lg font-bold min-w-[120px] text-center">2027年 2月</h2>
+            <button onclick="changeMonth(1, 'lookup')" class="px-2.5 py-1 border rounded-lg hover:bg-slate-50">▶</button>
+          </div>
+        </div>
+        <div id="lookupCalendar" class="grid grid-cols-7 gap-1.5 text-center"></div>
+        <div class="text-sm text-slate-600 flex flex-wrap gap-4 pt-2 border-t">
+          <span>🟢 葷食：<strong id="lookupMeatCount">0</strong> 天</span>
+          <span>🟡 素食：<strong id="lookupVegCount">0</strong> 天</span>
+          <span>⚪ 本月未訂：<strong id="lookupNoneCount">0</strong> 天</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 頁面 3：管理員後台 -->
+    <section id="view-admin" class="hidden space-y-5">
+      <div id="adminLoginBox" class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm max-w-md mx-auto text-center space-y-4">
+        <h2 class="text-lg font-bold">🔐 管理員後台登入</h2>
+        <p class="text-sm text-slate-500">預設密碼為試算表 Settings 分頁中的 <code>admin_pin</code>（初始為 <code>123456</code>）</p>
+        <input id="adminPinInput" type="password" placeholder="請輸入管理員密碼" class="w-full border rounded-lg px-3 py-2 text-center tracking-widest" />
+        <button onclick="adminLogin()" class="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-lg">登入後台</button>
+      </div>
+
+      <div id="adminPanel" class="hidden space-y-5">
+        <!-- 1. 系統設定與放假日 -->
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+          <div class="flex justify-between items-center">
+            <h2 class="font-bold text-lg">⚙️ 系統開放與放假日設定</h2>
+            <button onclick="adminLogout()" class="text-xs text-slate-500 hover:text-red-600">登出後台</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+            <div>
+              <label class="block font-medium mb-1">開放老師填寫狀態</label>
+              <select id="admIsOpen" class="w-full border rounded-lg px-3 py-2">
+                <option value="TRUE">開放填寫（依截止時間）</option>
+                <option value="FALSE">立即鎖定（全員唯讀）</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-medium mb-1">開放截止時間</label>
+              <input id="admDeadline" type="datetime-local" class="w-full border rounded-lg px-3 py-2" />
+            </div>
+            <div>
+              <label class="block font-medium mb-1">學期開始日期</label>
+              <input id="admStartDate" type="date" class="w-full border rounded-lg px-3 py-2" />
+            </div>
+            <div>
+              <label class="block font-medium mb-1">學期結束日期</label>
+              <input id="admEndDate" type="date" class="w-full border rounded-lg px-3 py-2" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block font-medium mb-1">放假日 / 停餐日（YYYY-MM-DD，以半形逗號分隔）</label>
+              <textarea id="admHolidays" rows="2" class="w-full border rounded-lg px-3 py-2 font-mono text-xs"></textarea>
+            </div>
+          </div>
+          <button onclick="saveAdminSettings()" class="px-5 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">儲存系統設定</button>
+        </div>
+
+        <!-- 2. 增減老師名單 -->
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+          <h2 class="font-bold text-lg">👥 行政老師名單管理（目前 <span id="admTeacherCount">0</span> 位）</h2>
+          <div class="flex flex-wrap gap-2">
+            <input id="newTeacherName" type="text" placeholder="姓名" class="border rounded-lg px-3 py-1.5 text-sm flex-1 min-w-[120px]" />
+            <input id="newTeacherTitle" type="text" placeholder="職稱（如：事務組長）" class="border rounded-lg px-3 py-1.5 text-sm flex-1 min-w-[140px]" />
+            <select id="newTeacherDiet" class="border rounded-lg px-3 py-1.5 text-sm">
+              <option value="葷">葷食</option>
+              <option value="素">素食</option>
+            </select>
+            <button onclick="addTeacher()" class="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700">＋ 新增老師</button>
+          </div>
+          <div class="max-h-64 overflow-y-auto border rounded-lg">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-50 border-b text-slate-600">
+                <tr><th class="px-3 py-2">姓名</th><th class="px-3 py-2">職稱</th><th class="px-3 py-2">預設</th><th class="px-3 py-2 text-right">操作</th></tr>
+              </thead>
+              <tbody id="admTeacherTable" class="divide-y"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 3. 每日訂餐總數速查 -->
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+          <h2 class="font-bold text-lg">📊 單日訂餐人數統計</h2>
+          <div class="flex flex-wrap items-center gap-3">
+            <input id="admStatDate" type="date" onchange="renderDailyStat()" class="border rounded-lg px-3 py-1.5 text-sm" />
+            <div id="admDailyStatResult" class="text-sm text-slate-700">請選擇日期查看葷／素數量</div>
+          </div>
+        </div>
+        <p class="text-xs text-slate-500">💡 提示：登入後台狀態下，切回「填寫訂餐」分頁即可隨時不受截止時間限制，直接幫任何一位老師修改訂餐日期！</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ★★★ 請將下方引號內的網址換成你剛剛部署的 Google Apps Script 網址（/exec 結尾）★★★
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxW3yrWqlyc4ByqA8TtdW6p3aRiU1YXXuH8TZRlp4PL3KTBjnnpG86a5fhVT782Ga4aWw/exec';
+
+    let appData = { settings: {}, teachers: [], orders: {} };
+    let adminPin = '';
+    let isAdmin = false;
+    let currentTab = 'order';
+    let orderMonth = new Date(2027, 1, 1); // 2027年2月
+    let lookupMonth = new Date(2027, 1, 1);
+    let draftOrders = {}; // 正在編輯的老師暫存紀錄
+    let currentDiet = '葷';
+
+    const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+
+    function formatDate(y, m, d) {
+      return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+
+    function getHolidaySet() {
+      const raw = appData.settings.holidays || '';
+      return new Set(raw.split(',').map(s => s.trim()).filter(Boolean));
+    }
+
+    function isSystemOpen() {
+      const openFlag = String(appData.settings.is_open).toUpperCase() === 'TRUE';
+      if (!openFlag) return false;
+      if (!appData.settings.deadline) return true;
+      return new Date() <= new Date(appData.settings.deadline);
+    }
+
+    function isDayEditable(dateStr, dow) {
+      if (dow === 0 || dow === 6) return false;
+      if (getHolidaySet().has(dateStr)) return false;
+      const start = appData.settings.start_date || '2027-02-11';
+      const end = appData.settings.end_date || '2027-06-30';
+      return dateStr >= start && dateStr <= end;
+    }
+
+    async function loadData() {
+      document.getElementById('loadingBox').classList.remove('hidden');
+      try {
+        const res = await fetch(`${API_URL}?action=getData&t=${Date.now()}`);
+        appData = await res.json();
+        populateTeacherSelects();
+        updateStatusBadge();
+        onSelectOrderTeacher();
+        renderLookupCalendar();
+        if (isAdmin) renderAdminPanel();
+        document.getElementById('loadingBox').classList.add('hidden');
+        switchTab(currentTab);
+      } catch (err) {
+        document.getElementById('loadingBox').innerHTML = `<span class="text-red-600">資料載入失敗，請確認 API_URL 是否正確，或 Apps Script 是否已設定為「所有人可存取」。</span>`;
+      }
+    }
+
+    function updateStatusBadge() {
+      const badge = document.getElementById('statusBadge');
+      const open = isSystemOpen();
+      if (open) {
+        badge.innerHTML = `<span class="text-emerald-600 font-semibold">● 開放填寫中</span>（截止：${(appData.settings.deadline || '').replace('T', ' ')}）`;
+      } else {
+        badge.innerHTML = `<span class="text-amber-600 font-semibold">● 已截止（唯讀查詢模式）</span>`;
+      }
+    }
+
+    function populateTeacherSelects() {
+      const opts = appData.teachers.map(t => `<option value="${t.id}">${t.name}${t.title ? '（' + t.title + '）' : ''}</option>`).join('');
+      const sel1 = document.getElementById('orderTeacherSelect');
+      const sel2 = document.getElementById('lookupTeacherSelect');
+      const prev1 = sel1.value;
+      const prev2 = sel2.value;
+      sel1.innerHTML = opts;
+      sel2.innerHTML = opts;
+      if (prev1) sel1.value = prev1;
+      if (prev2) sel2.value = prev2;
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      ['order', 'lookup', 'admin'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tab) {
+          btn.className = 'tab-btn px-3 py-1.5 rounded-md font-medium bg-white shadow-sm text-blue-600';
+        } else {
+          btn.className = 'tab-btn px-3 py-1.5 rounded-md font-medium text-slate-600 hover:text-slate-900';
+        }
+      });
+      if (tab === 'order') renderOrderCalendar();
+      if (tab === 'lookup') renderLookupCalendar();
+    }
+
+    function onSelectOrderTeacher() {
+      const tid = document.getElementById('orderTeacherSelect').value;
+      const teacher = appData.teachers.find(t => t.id === tid);
+      draftOrders = { ...(appData.orders[tid] || {}) };
+      setDefaultDiet(teacher ? teacher.diet : '葷');
+      renderOrderCalendar();
+    }
+
+    function setDefaultDiet(diet) {
+      currentDiet = diet;
+      document.getElementById('dietBtnMeat').className = diet === '葷'
+        ? 'flex-1 py-2 rounded-lg border-2 border-blue-500 bg-blue-50 text-blue-700 font-semibold text-sm'
+        : 'flex-1 py-2 rounded-lg border border-slate-300 bg-white text-slate-600 text-sm';
+      document.getElementById('dietBtnVeg').className = diet === '素'
+        ? 'flex-1 py-2 rounded-lg border-2 border-emerald-500 bg-emerald-50 text-emerald-700 font-semibold text-sm'
+        : 'flex-1 py-2 rounded-lg border border-slate-300 bg-white text-slate-600 text-sm';
+    }
+
+    function changeMonth(delta, target) {
+      if (target === 'order') {
+        orderMonth = new Date(orderMonth.getFullYear(), orderMonth.getMonth() + delta, 1);
+        renderOrderCalendar();
+      } else {
+        lookupMonth = new Date(lookupMonth.getFullYear(), lookupMonth.getMonth() + delta, 1);
+        renderLookupCalendar();
+      }
+    }
+
+    function renderOrderCalendar() {
+      const y = orderMonth.getFullYear();
+      const m = orderMonth.getMonth();
+      document.getElementById('orderMonthTitle').textContent = `${y}年 ${m + 1}月`;
+
+      const canEdit = isSystemOpen() || isAdmin;
+      document.getElementById('orderClosedNotice').classList.toggle('hidden', canEdit);
+      document.getElementById('shortcutBar').classList.toggle('hidden', !canEdit);
+      document.getElementById('saveOrderBtn').disabled = !canEdit;
+
+      const cal = document.getElementById('orderCalendar');
+      cal.innerHTML = WEEKDAYS.map(w => `<div class="text-xs font-semibold text-slate-500 py-1">${w}</div>`).join('');
+
+      const firstDow = new Date(y, m, 1).getDay();
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      for (let i = 0; i < firstDow; i++) cal.innerHTML += `<div></div>`;
+
+      let monthCount = 0;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dow = new Date(y, m, d).getDay();
+        const dateStr = formatDate(y, m, d);
+        const editable = isDayEditable(dateStr, dow);
+        const status = draftOrders[dateStr] || '';
+        if (status === '葷' || status === '素') monthCount++;
+
+        let cls = 'bg-slate-100 text-slate-400 cursor-not-allowed';
+        let label = editable ? '未訂' : '休';
+        if (editable) {
+          if (status === '葷') { cls = 'bg-blue-100 border-blue-400 text-blue-800'; label = '葷'; }
+          else if (status === '素') { cls = 'bg-emerald-100 border-emerald-400 text-emerald-800'; label = '素'; }
+          else { cls = 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'; label = '不訂'; }
+        }
+        cal.innerHTML += `
+          <div onclick="${editable && canEdit ? `toggleDay('${dateStr}')` : ''}"
+               class="cal-day border rounded-lg p-1.5 sm:p-2 min-h-[58px] flex flex-col items-center justify-center ${editable && canEdit ? 'cursor-pointer' : ''} ${cls}">
+            <span class="text-sm font-bold">${d}</span>
+            <span class="text-[11px] font-medium mt-0.5">${label}</span>
+          </div>`;
+      }
+
+      document.getElementById('monthCount').textContent = monthCount;
+      const total = Object.values(draftOrders).filter(v => v === '葷' || v === '素').length;
+      document.getElementById('totalCount').textContent = total;
+    }
+
+    function toggleDay(dateStr) {
+      const cur = draftOrders[dateStr] || '';
+      if (!cur) draftOrders[dateStr] = currentDiet;
+      else if (cur === currentDiet) draftOrders[dateStr] = currentDiet === '葷' ? '素' : '葷';
+      else delete draftOrders[dateStr];
+      renderOrderCalendar();
+    }
+
+    function applyShortcut(type, targetDow) {
+      const y = orderMonth.getFullYear();
+      const m = orderMonth.getMonth();
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dow = new Date(y, m, d).getDay();
+        const dateStr = formatDate(y, m, d);
+        if (!isDayEditable(dateStr, dow)) continue;
+        if (type === 'allMonth') draftOrders[dateStr] = currentDiet;
+        else if (type === 'noneMonth') delete draftOrders[dateStr];
+        else if (type === 'weekday' && dow === targetDow) draftOrders[dateStr] = currentDiet;
+      }
+      renderOrderCalendar();
+    }
+
+    async function saveCurrentOrder() {
+      const tid = document.getElementById('orderTeacherSelect').value;
+      const btn = document.getElementById('saveOrderBtn');
+      btn.textContent = '儲存中...';
+      btn.disabled = true;
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'saveTeacherOrder',
+            teacher_id: tid,
+            diet: currentDiet,
+            datesMap: draftOrders,
+            pin: isAdmin ? adminPin : ''
+          })
+        });
+        const result = await res.json();
+        alert(result.ok ? result.message : result.error);
+        if (result.ok) {
+          appData.orders[tid] = { ...draftOrders };
+        }
+      } catch (e) {
+        alert('儲存失敗，請檢查網路連線後重試。');
+      }
+      btn.textContent = '💾 儲存我的訂餐紀錄';
+      btn.disabled = false;
+    }
+
+    function renderLookupCalendar() {
+      const tid = document.getElementById('lookupTeacherSelect').value;
+      const orders = appData.orders[tid] || {};
+      const y = lookupMonth.getFullYear();
+      const m = lookupMonth.getMonth();
+      document.getElementById('lookupMonthTitle').textContent = `${y}年 ${m + 1}月`;
+
+      const cal = document.getElementById('lookupCalendar');
+      cal.innerHTML = WEEKDAYS.map(w => `<div class="text-xs font-semibold text-slate-500 py-1">${w}</div>`).join('');
+
+      const firstDow = new Date(y, m, 1).getDay();
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      for (let i = 0; i < firstDow; i++) cal.innerHTML += `<div></div>`;
+
+      let meat = 0, veg = 0, none = 0;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dow = new Date(y, m, d).getDay();
+        const dateStr = formatDate(y, m, d);
+        const editable = isDayEditable(dateStr, dow);
+        const st = orders[dateStr] || '';
+        let cls = 'bg-slate-100 text-slate-400', label = '休';
+        if (editable) {
+          if (st === '葷') { cls = 'bg-emerald-100 border-emerald-400 text-emerald-800'; label = '有訂(葷)'; meat++; }
+          else if (st === '素') { cls = 'bg-amber-100 border-amber-400 text-amber-800'; label = '有訂(素)'; veg++; }
+          else { cls = 'bg-white border-slate-200 text-slate-400'; label = '未訂'; none++; }
+        }
+        cal.innerHTML += `<div class="border rounded-lg p-1.5 min-h-[54px] flex flex-col items-center justify-center ${cls}"><span class="text-sm font-bold">${d}</span><span class="text-[11px]">${label}</span></div>`;
+      }
+      document.getElementById('lookupMeatCount').textContent = meat;
+      document.getElementById('lookupVegCount').textContent = veg;
+      document.getElementById('lookupNoneCount').textContent = none;
+    }
+
+    async function adminLogin() {
+      const pin = document.getElementById('adminPinInput').value.trim();
+      const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'adminLogin', pin }) });
+      const data = await res.json();
+      if (data.ok) {
+        isAdmin = true;
+        adminPin = pin;
+        document.getElementById('adminLoginBox').classList.add('hidden');
+        document.getElementById('adminPanel').classList.remove('hidden');
+        renderAdminPanel();
+      } else {
+        alert('密碼錯誤');
+      }
+    }
+
+    function adminLogout() {
+      isAdmin = false;
+      adminPin = '';
+      document.getElementById('adminPanel').classList.add('hidden');
+      document.getElementById('adminLoginBox').classList.remove('hidden');
+    }
+
+    function renderAdminPanel() {
+      document.getElementById('admIsOpen').value = String(appData.settings.is_open).toUpperCase() === 'TRUE' ? 'TRUE' : 'FALSE';
+      document.getElementById('admDeadline').value = appData.settings.deadline || '';
+      document.getElementById('admStartDate').value = appData.settings.start_date || '';
+      document.getElementById('admEndDate').value = appData.settings.end_date || '';
+      document.getElementById('admHolidays').value = appData.settings.holidays || '';
+      document.getElementById('admTeacherCount').textContent = appData.teachers.length;
+
+      document.getElementById('admTeacherTable').innerHTML = appData.teachers.map(t => `
+        <tr>
+          <td class="px-3 py-2 font-medium">${t.name}</td>
+          <td class="px-3 py-2 text-slate-600">${t.title || '-'}</td>
+          <td class="px-3 py-2">${t.diet}</td>
+          <td class="px-3 py-2 text-right">
+            <button onclick="deleteTeacher('${t.id}', '${t.name}')" class="text-xs text-red-600 hover:underline">移除</button>
+          </td>
+        </tr>`).join('');
+    }
+
+    async function saveAdminSettings() {
+      const settings = {
+        is_open: document.getElementById('admIsOpen').value,
+        deadline: document.getElementById('admDeadline').value,
+        start_date: document.getElementById('admStartDate').value,
+        end_date: document.getElementById('admEndDate').value,
+        holidays: document.getElementById('admHolidays').value
+      };
+      const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'updateSettings', pin: adminPin, settings }) });
+      const data = await res.json();
+      alert(data.ok ? data.message : data.error);
+      if (data.ok) loadData();
+    }
+
+    async function addTeacher() {
+      const name = document.getElementById('newTeacherName').value.trim();
+      if (!name) return alert('請輸入姓名');
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'addTeacher',
+          pin: adminPin,
+          name,
+          title: document.getElementById('newTeacherTitle').value.trim(),
+          diet: document.getElementById('newTeacherDiet').value
+        })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        document.getElementById('newTeacherName').value = '';
+        document.getElementById('newTeacherTitle').value = '';
+        loadData();
+      } else alert(data.error);
+    }
+
+    async function deleteTeacher(id, name) {
+      if (!confirm(`確定要移除「${name}」及其所有訂餐紀錄嗎？`)) return;
+      const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'deleteTeacher', pin: adminPin, teacher_id: id }) });
+      const data = await res.json();
+      if (data.ok) loadData();
+      else alert(data.error);
+    }
+
+    function renderDailyStat() {
+      const d = document.getElementById('admStatDate').value;
+      if (!d) return;
+      let meat = 0, veg = 0;
+      for (const orders of Object.values(appData.orders)) {
+        if (orders[d] === '葷') meat++;
+        else if (orders[d] === '素') veg++;
+      }
+      document.getElementById('admDailyStatResult').innerHTML =
+        `<strong>${d}</strong>：共 <strong class="text-blue-600">${meat + veg}</strong> 份（葷食 <strong>${meat}</strong> 份 / 素食 <strong>${veg}</strong> 份）`;
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
